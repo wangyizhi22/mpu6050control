@@ -8,6 +8,7 @@ void PID_Reset(PID_TypeDef *pid)
 }
 
 float PID_Compute(PID_TypeDef *pid, float SP, float FB, float dt_s, float max_duty)
+//pid计算函数，SP为目标值，FB为反馈值，dt_s为采样周期，max_duty为最大占空比
 {
     if (dt_s <= 0.0f) 
     {

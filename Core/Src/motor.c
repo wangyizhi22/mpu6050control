@@ -26,15 +26,15 @@ static volatile uint8_t speed_pid_reset_pending = 0U;
 
 
 /* 位置环比例项：把位置误差换算成期望速度(rpm)。独立系数，不属于 PID_TypeDef。 */
-static const float kp_p = 0.120f;
+static const float kp_p = 0.120f;//设为只读的变量
 
 
-static uint8_t is_motor_mode(uint8_t mode)
+static uint8_t is_motor_mode(uint8_t mode)//判断是否为电机模式
 {
   return mode >= MOTOR_MODE_SPEED && mode <= MOTOR_MODE_ATTITUDE;
 }
 
-static uint8_t sum_check(const uint8_t *frame, uint8_t check, uint8_t length)
+static uint8_t sum_check(const uint8_t *frame, uint8_t check, uint8_t length)//帧校验和计算
 {
   uint16_t sum = 0;
   for (uint8_t i = 0; i < length; ++i) {
@@ -43,13 +43,13 @@ static uint8_t sum_check(const uint8_t *frame, uint8_t check, uint8_t length)
   return (uint8_t)sum == check;
 }
 
-static int16_t decode_int16_le(const uint8_t *data)
+static int16_t decode_int16_le(const uint8_t *data)//将两个字节的数组解码为16位有符号整数（小端格式）
 {
   uint16_t raw = (uint16_t)data[0] | ((uint16_t)data[1] << 8);
   return (int16_t)raw;
 }
 
-void process_motor_frame(const uint8_t *frame, uint8_t length)
+void process_motor_frame(const uint8_t *frame, uint8_t length)//处理电机控制帧
 {
   uint8_t checksum_index = length - 2U;
   if (!sum_check(frame, frame[checksum_index], checksum_index)) {
@@ -58,6 +58,7 @@ void process_motor_frame(const uint8_t *frame, uint8_t length)
 
   if (frame[0] == MOTOR_ID) {
     if (is_motor_mode(frame[1]) && frame[3] == MOTOR_MODE_FRAME_TAIL && motor_mode != frame[1]) 
+    //失能
     {
       V_des = 0;
       P_des = 0;
@@ -98,7 +99,7 @@ void motor_gogo(void)
     }
 
     // 加上 235 / 2 的整数部分
-    uint32_t ccr = (rpm * 3600U + 117U) / 235U;
+    uint32_t ccr = (rpm * 3600U + 117U) / 235U; //通过占空比计算公式计算 CCR 值
 
     // 在这里根据 target_rpm 的正负设置 AIN1、AIN2，再输出 PWM
     if (target_rpm >= 0) {
@@ -109,14 +110,14 @@ void motor_gogo(void)
         HAL_GPIO_WritePin(GPIOB, GPIO_PIN_13, GPIO_PIN_SET);   // AIN2 高电平
     }
     HAL_GPIO_WritePin(GPIOB, GPIO_PIN_14, GPIO_PIN_SET); // STBY 高电平，启用电机驱动
-    __HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_1, ccr);
+    __HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_1, ccr);//输出 PWM 占空比
 }
 
 
 void motor_degogo(void)
 {
     HAL_GPIO_WritePin(GPIOB, GPIO_PIN_14, GPIO_PIN_RESET); // STBY 低电平，禁用电机驱动
-    __HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_1, 0);
+    __HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_1, 0);//失能电机
 }
 
 
@@ -139,7 +140,7 @@ float motor_control_update(float measured_rpm, float dt_s, float measured_positi
     static float yaw_start;
     static float continuous_yaw_deg;
     static float position_start;
-    static uint8_t attitude_reference_valid = 0U;
+    static uint8_t attitude_reference_valid = 0U;//姿态参考有效标志，0表示无效，1表示有效
 
     float target_position = (float)position;
 
@@ -147,7 +148,7 @@ float motor_control_update(float measured_rpm, float dt_s, float measured_positi
     {
         attitude_reference_valid = 0U;
     }
-    else if (isfinite(yaw_deg))
+    else if (isfinite(yaw_deg))//如果yaw角度是有限的，则进行初始化
     {
         if (!attitude_reference_valid)
         {
@@ -175,6 +176,7 @@ float motor_control_update(float measured_rpm, float dt_s, float measured_positi
         }
 
         target_position = position_start + (continuous_yaw_deg - yaw_start) * 898.0f / 360.0f;
+        // 898.0f 是编码器计数与角度的换算系数，表示每转一圈对应的编码器计数值。
     }
     // 位置模式先算目标转速，V_des 只提供速度上限。
     float wanted_rpm = (float)target;
@@ -182,14 +184,15 @@ float motor_control_update(float measured_rpm, float dt_s, float measured_positi
     uint8_t attitude_ready = (mode == MOTOR_MODE_ATTITUDE && attitude_reference_valid && isfinite(yaw_deg));
 
     uint8_t use_position_loop = (mode == MOTOR_MODE_POSITION || attitude_ready);
+    //通过这个符号使得姿态模式和位置速度模式都能使用位置环
     
 
 
-    if (use_position_loop)
+    if (use_position_loop)//通过这个符号使得姿态模式和位置速度模式都能使用位置环
     {
         err_p = target_position - measured_position;
 
-        wanted_rpm = kp_p * err_p;
+        wanted_rpm = kp_p * err_p;//位置环比例项：把位置误差换算成期望速度(rpm)
 
         if (fabsf(err_p) <= 3.0f)
         {
@@ -210,7 +213,7 @@ float motor_control_update(float measured_rpm, float dt_s, float measured_positi
     const float ramp_rate = 300.0f;
     uint8_t use_ramp = (mode == MOTOR_MODE_SPEED || mode == MOTOR_MODE_POSITION);
 
-    if (reset_pending)
+    if (reset_pending)//如果需要重置PID控制器，则将参考转速设置为0
     {
         rpm_ref = 0.0f;
     }
@@ -234,14 +237,14 @@ float motor_control_update(float measured_rpm, float dt_s, float measured_positi
         if (mode == MOTOR_MODE_POSITION)
         {
             // 新指令调低限速时，本拍的参考转速也要满足新限速。
-            float limit_rpm = fabsf((float)target);
+            float limit_rpm = fabsf((float)target);//绝对值限速
             rpm_ref = fminf(fmaxf(rpm_ref, -limit_rpm), limit_rpm);
         }
         wanted_rpm = rpm_ref;
     }
 
     int8_t direction = (wanted_rpm < 0.0f) ? -1 : 1;
-    float speed_in_command_direction = direction * measured_rpm;
+    float speed_in_command_direction = direction * measured_rpm;//判断方向
     if (!enabled || (mode != MOTOR_MODE_SPEED && !use_position_loop) || wanted_rpm == 0.0f || dt_s <= 0.0f || dt_s > 0.060f || speed_in_command_direction < -5.0f)
     {
         PID_Reset(&speed_pid);
@@ -254,7 +257,7 @@ float motor_control_update(float measured_rpm, float dt_s, float measured_positi
         PID_Reset(&speed_pid);
     }
 
-    // 两种模式共用这一份速度 PI。命令仍有效时才提交本轮积分和 PWM。
+    // 三种模式共用这一份速度 PI。命令仍有效时才提交本轮积分和 PWM。
     float target_magnitude = fminf(fabsf(wanted_rpm), 235.0f);
     PID_TypeDef next_pid = speed_pid;
     float duty = PID_Compute(&next_pid, target_magnitude, speed_in_command_direction, dt_s, 0.50f);

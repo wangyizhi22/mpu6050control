@@ -10,7 +10,7 @@ enum {
   MOTOR_MODE_ATTITUDE = 0x04U
 };
 
-
+//宏定义
 #define MOTOR_ENABLE_FRAME_HEADER   0x07U
 #define MOTOR_ID                    0x0CU
 #define MOTOR_MODE_FRAME_TAIL       (MOTOR_ID + 1U)

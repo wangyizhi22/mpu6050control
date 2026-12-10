@@ -111,12 +111,12 @@ int main(void)
   encoder_init();
   uint32_t last_sample_ms = HAL_GetTick();
   uint32_t sample_slot_ms = last_sample_ms;
-  uint32_t last_mpu_retry_ms = last_sample_ms;
+  uint32_t last_mpu_retry_ms = last_sample_ms; //mpu6050初始化的采样时间
   float gyro_z_raw = NAN;  // 首次成功读取前，I5 暂无有效样本
-  static volatile int32_t position_counts;  // 编码器累计计数，方便调试时观察
-  float gyro_z_bias = -100.0f;
+  static volatile int32_t position_counts;  // 编码器累计计数，v方便调试时观察
+  float gyro_z_bias = -100.0f;//yaw角度的初始值，后面计算的时候减掉来归零
   float gyro_z_omega = NAN;
-  float yaw_deg = 0.0f;
+  float yaw_deg = 0.0f;//yaw的计算最终数据
 
   /* USER CODE END 2 */
 
@@ -128,7 +128,7 @@ int main(void)
 
     /* USER CODE BEGIN 3 */
     uint32_t now = HAL_GetTick();
-    uint32_t slot_elapsed_ms = now - sample_slot_ms;
+    uint32_t slot_elapsed_ms = now - sample_slot_ms;//时间间隔
     if (slot_elapsed_ms >= SAMPLE_PERIOD_MS)
     {
       // 对齐到最近一个 20 ms 节拍；错过的周期不补读。
@@ -137,6 +137,7 @@ int main(void)
       last_sample_ms = now;
 
       uint8_t consecutive_sample = isfinite(gyro_z_raw) && slot_elapsed_ms < 2U * SAMPLE_PERIOD_MS;
+      //isf来判断mpu收到数据没有
       gyro_z_raw = NAN;
       gyro_z_omega = NAN;
       if (mpu_status == HAL_OK)
@@ -147,17 +148,18 @@ int main(void)
         {
           gyro_z_raw = mpu_data.Gyro_Z_RAW;
           // 首帧和断采后的首帧只更新角速度，不用本帧读数回填缺失角度。
-          raw_calc(gyro_z_bias, gyro_z_raw, consecutive_sample ? dt_s : 0.0f, &gyro_z_omega, &yaw_deg);
+          raw_calc(gyro_z_bias, gyro_z_raw, consecutive_sample ? dt_s : 0.0f, &gyro_z_omega, &yaw_deg);//调用解算函数
         }
       }
 
-      int16_t delta = encoder_delta();
-      position_counts += delta;
+      int16_t delta = encoder_delta();//编码器增量
+      position_counts += delta;//编码器累计计数
 
       float period_ms;
-      float measured_rpm = encoder_read_rpm(&period_ms);
+      float measured_rpm = encoder_read_rpm(&period_ms);//t法测速改进，通过时间预测速度，将时间存进period_ms中，返回测量的转速
       float rpm_ref = motor_control_update(measured_rpm, dt_s, (float)position_counts, isfinite(gyro_z_raw) ? yaw_deg : NAN);
-      // VOFA+ JustFloat：I0～I4 电机数据，I5～I7 陀螺仪数据，I8 限坡后的目标转速
+      //pid控制器函数调用
+      // VOFA+ JustFloat：I0～I4 电机数据，I5～I7 陀螺仪数据，I8 过0️⃣处理限坡后的目标转速
       struct 
       {
         float position;
@@ -178,12 +180,12 @@ int main(void)
       HAL_UART_Transmit(&huart1, (uint8_t *)&sample, sizeof(sample), 10);
     }
 
-    if (mpu_status != HAL_OK && now - last_mpu_retry_ms >= 100U)
+    if (mpu_status != HAL_OK && now - last_mpu_retry_ms >= 100U)//mpu6050初始化失败，100ms后重新初始化
     {
       last_mpu_retry_ms = now;
       HAL_I2C_DeInit(&hi2c1);
       __HAL_RCC_I2C1_FORCE_RESET();
-      __HAL_RCC_I2C1_RELEASE_RESET();
+      __HAL_RCC_I2C1_RELEASE_RESET();//复位I2C1
       MX_I2C1_Init();
       mpu_status = mpu6050_init();
     }

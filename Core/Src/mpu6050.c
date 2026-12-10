@@ -14,8 +14,9 @@
 
 HAL_StatusTypeDef mpu6050_read_data(MPU6050_Data *data)
 {
-    uint8_t buffer[14];
+    uint8_t buffer[14];//缓冲数组
     HAL_StatusTypeDef status = HAL_I2C_Mem_Read(&hi2c1, MPU6050_ADDR, MPU_ACCEL_XOUT_H, I2C_MEMADD_SIZE_8BIT, buffer, sizeof(buffer), MPU_DATA_TIMEOUT_MS);
+    // 读取加速度计和陀螺仪数据，寄存器地址为 MPU_ACCEL_XOUT_H，读取 14 个字节的数据到 buffer 中
     if (status != HAL_OK) {
         return status;
     }
@@ -54,12 +55,12 @@ HAL_StatusTypeDef mpu6050_init(void)
     return HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, MPU6050_PWR_MGMT_1, 1, &pwr_mgmt_1, 1, 100);
 }
 
-void raw_calc(float gyro_z_bias, float gyro_z_raw, float dt_s, float *gyro_z_omega, float *yaw_deg)
+void raw_calc(float gyro_z_bias, float gyro_z_raw, float dt_s, float *gyro_z_omega, float *yaw_deg)//解算角度
 {
     *gyro_z_omega = (gyro_z_raw - gyro_z_bias) / 131.0f;
     if (fabsf(*gyro_z_omega) < 0.2f)
 {
     *gyro_z_omega = 0.0f;// 低于阈值的陀螺仪输出视为零，避免噪声累积,加死区
 }
-    *yaw_deg += *gyro_z_omega * dt_s;
+    *yaw_deg += *gyro_z_omega * dt_s;//积分累计
 }

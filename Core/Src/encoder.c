@@ -59,7 +59,7 @@ void encoder_init(void)
 
 int16_t encoder_delta(void)
 {
-    uint16_t current_count = __HAL_TIM_GET_COUNTER(&htim2);
+    uint16_t current_count = __HAL_TIM_GET_COUNTER(&htim2);//定时器计数
     int16_t delta = (int16_t)(current_count - last_count);
     last_count = current_count;
 
@@ -121,6 +121,5 @@ float encoder_read_rpm(float *period_ms)
         return 0.0f;
     }
 
-    return measured_direction * ENCODER_COUNTS_PER_A_PERIOD * (60.0f * ENCODER_TIMER_HZ) /
-           (counts_per_output_rev * effective_ticks);
+    return measured_direction * ENCODER_COUNTS_PER_A_PERIOD * (60.0f * ENCODER_TIMER_HZ) / (counts_per_output_rev * effective_ticks);
 }
